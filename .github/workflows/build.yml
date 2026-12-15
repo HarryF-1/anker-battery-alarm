@@ -3,8 +3,11 @@
 #    (a quick check that the code still compiles).
 #  - A version tag (v1.5.0) or a Release published on GitHub: builds it and attaches the .bin
 #    to that Release (creating the Release if the tag came without one), ready to download on
-#    a phone and install through the alarm's web page. Notes come from
-#    .github/release-notes/<tag>.md if that file exists.
+#    a phone and install through the alarm's web page.
+#  - Actions tab > Build firmware > Run workflow, with "Publish as a GitHub Release" ticked:
+#    makes the Release v<FIRMWARE_VERSION from config.h> itself, tag included.
+#  Notes for a Release this workflow creates come from .github/release-notes/<tag>.md if that
+#  file exists, otherwise GitHub writes them from the commits.
 name: Build firmware
 
 on:
@@ -15,6 +18,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish as a GitHub Release (tag = v + FIRMWARE_VERSION in config.h)
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # needed to create the Release and attach the .bin
@@ -86,19 +94,21 @@ jobs:
           path: ${{ steps.bin.outputs.file }}
 
       - name: Attach the .bin to the Release
-        if: github.event_name == 'release' || github.ref_type == 'tag'
+        if: github.event_name == 'release' || github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.release)
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+          TAG: ${{ github.event.release.tag_name || (github.ref_type == 'tag' && github.ref_name) || format('v{0}', steps.bin.outputs.version) }}
           BIN: ${{ steps.bin.outputs.file }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$BIN" --clobber
+            echo "Attached $BIN to the existing Release $TAG"
           else
             NOTES=".github/release-notes/$TAG.md"
             if [ -f "$NOTES" ]; then
-              gh release create "$TAG" "$BIN" --title "$TAG" --notes-file "$NOTES"
+              gh release create "$TAG" "$BIN" --target "$GITHUB_SHA" --title "$TAG" --notes-file "$NOTES"
             else
-              gh release create "$TAG" "$BIN" --title "$TAG" --generate-notes
+              gh release create "$TAG" "$BIN" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
             fi
+            echo "Created the Release $TAG with $BIN"
           fi

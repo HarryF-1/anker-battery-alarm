@@ -133,10 +133,13 @@ rejected, and the current firmware keeps running. Needs the
 GitHub builds the `.bin` itself (`.github/workflows/build.yml`):
 
 1. Bump `FIRMWARE_VERSION` in `SolixLowBatteryAlarm/config.h` (e.g. `"1.5.1"`) and push.
-2. Either on GitHub: **Releases → Draft a new release**, create the tag `v1.5.1` (it must match
-   `FIRMWARE_VERSION`), add notes and **Publish**; or push the tag from git
-   (`git tag v1.5.1 && git push origin v1.5.1`), and GitHub creates the Release, using
-   `.github/release-notes/v1.5.1.md` for its notes if that file exists.
+2. Start the release, whichever is handiest:
+   - **Actions** tab → **Build firmware** → **Run workflow** → tick **Publish as a GitHub
+     Release** → **Run workflow**. The tag (`v1.5.1`) is taken from `FIRMWARE_VERSION`. Notes
+     come from `.github/release-notes/v1.5.1.md` if you add one, otherwise from the commits.
+   - Or **Releases → Draft a new release**, create the tag `v1.5.1` (it must match
+     `FIRMWARE_VERSION`), write the notes and **Publish**.
+   - Or push the tag from git: `git tag v1.5.1 && git push origin v1.5.1`.
 3. A few minutes later the `.bin` appears on the Release. If the tag and `FIRMWARE_VERSION`
    don't match, the build stops with an error saying so.
 
