@@ -1,20 +1,28 @@
 # Builds the firmware .bin on GitHub's servers.
 #  - Every push to main: builds it and keeps it as a downloadable "artifact" on the Actions run
 #    (a quick check that the code still compiles).
-#  - Publishing a Release (tag like v1.5.0): builds it and attaches the .bin to the Release,
-#    ready to download on a phone and install through the alarm's web page.
+#  - A version tag (v1.5.0) or a Release published on GitHub: builds it and attaches the .bin
+#    to that Release (creating the Release if the tag came without one), ready to download on
+#    a phone and install through the alarm's web page. Notes come from
+#    .github/release-notes/<tag>.md if that file exists.
 name: Build firmware
 
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   release:
     types: [published]
   workflow_dispatch:
 
 permissions:
-  contents: write   # needed to attach the .bin to a Release
+  contents: write   # needed to create the Release and attach the .bin
+
+# A Release made on the website also pushes its tag: run the two builds one after the other.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   # Same setup as the Arduino IDE: board "ESP32C3 Dev Module", USB CDC On Boot: Enabled,
@@ -56,8 +64,8 @@ jobs:
         run: |
           VER=$(sed -n 's/^#define FIRMWARE_VERSION *"\([^"]*\)".*/\1/p' "$SKETCH/config.h")
           [ -n "$VER" ] || { echo "::error::FIRMWARE_VERSION not found in config.h"; exit 1; }
-          if [ "${{ github.event_name }}" = "release" ]; then
-            TAG="${{ github.event.release.tag_name }}"
+          if [ "${{ github.ref_type }}" = "tag" ] || [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name || github.ref_name }}"
             if [ "${TAG#v}" != "$VER" ]; then
               echo "::error::Release tag $TAG does not match FIRMWARE_VERSION $VER in config.h. Bump config.h or fix the tag."
               exit 1
@@ -78,7 +86,19 @@ jobs:
           path: ${{ steps.bin.outputs.file }}
 
       - name: Attach the .bin to the Release
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" "${{ steps.bin.outputs.file }}" --clobber
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+          BIN: ${{ steps.bin.outputs.file }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$BIN" --clobber
+          else
+            NOTES=".github/release-notes/$TAG.md"
+            if [ -f "$NOTES" ]; then
+              gh release create "$TAG" "$BIN" --title "$TAG" --notes-file "$NOTES"
+            else
+              gh release create "$TAG" "$BIN" --title "$TAG" --generate-notes
+            fi
+          fi
