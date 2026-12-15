@@ -1,0 +1,84 @@
+# Builds the firmware .bin on GitHub's servers.
+#  - Every push to main: builds it and keeps it as a downloadable "artifact" on the Actions run
+#    (a quick check that the code still compiles).
+#  - Publishing a Release (tag like v1.5.0): builds it and attaches the .bin to the Release,
+#    ready to download on a phone and install through the alarm's web page.
+name: Build firmware
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed to attach the .bin to a Release
+
+env:
+  # Same setup as the Arduino IDE: board "ESP32C3 Dev Module", USB CDC On Boot: Enabled,
+  # Partition Scheme: "Minimal SPIFFS (1.9MB APP with OTA)".
+  FQBN: esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs
+  ESP32_CORE_VERSION: "3.2.0"
+  NIMBLE_VERSION: "2.2.3"
+  SKETCH: SolixLowBatteryAlarm
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: Cache the ESP32 tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino/libraries
+          key: arduino-esp32-${{ env.ESP32_CORE_VERSION }}-nimble-${{ env.NIMBLE_VERSION }}
+
+      - name: Install the ESP32 core and NimBLE-Arduino
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install "esp32:esp32@${ESP32_CORE_VERSION}"
+          arduino-cli lib install "NimBLE-Arduino@${NIMBLE_VERSION}"
+
+      - name: Compile
+        run: arduino-cli compile --fqbn "$FQBN" --export-binaries --warnings default "$SKETCH"
+
+      - name: Name the .bin after the firmware version
+        id: bin
+        run: |
+          VER=$(sed -n 's/^#define FIRMWARE_VERSION *"\([^"]*\)".*/\1/p' "$SKETCH/config.h")
+          [ -n "$VER" ] || { echo "::error::FIRMWARE_VERSION not found in config.h"; exit 1; }
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+            if [ "${TAG#v}" != "$VER" ]; then
+              echo "::error::Release tag $TAG does not match FIRMWARE_VERSION $VER in config.h. Bump config.h or fix the tag."
+              exit 1
+            fi
+          fi
+          SRC=$(find "$SKETCH/build" -name "$SKETCH.ino.bin" | head -n1)
+          mkdir -p dist
+          OUT="dist/anker-battery-alarm-v${VER}-esp32c3.bin"
+          cp "$SRC" "$OUT"
+          echo "file=$OUT" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          ls -l dist
+
+      - name: Keep the .bin on this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: anker-battery-alarm-v${{ steps.bin.outputs.version }}-esp32c3
+          path: ${{ steps.bin.outputs.file }}
+
+      - name: Attach the .bin to the Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" "${{ steps.bin.outputs.file }}" --clobber

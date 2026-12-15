@@ -1,0 +1,6 @@
+# Arduino build output (Sketch > Export Compiled Binary)
+build/
+*.bin
+*.elf
+*.map
+dist/
