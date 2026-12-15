@@ -4,8 +4,11 @@ ESP32-C3 low-battery alarm for Anker SOLIX C1000 power stations. Connects over B
 when the battery drops to levels you set, with a phone-friendly settings page served over its own Wi-Fi.
 
 <img width="639" height="463" alt="ESP32C3 Buzzer" src="https://github.com/user-attachments/assets/4c95aee0-26ed-4bbb-82a2-4be06c5be09d" />
-<img width="421" height="739" alt="screenshot1" src="https://github.com/user-attachments/assets/9cd756df-cd6b-4868-abb5-067b06e756ab" />
-<img width="421" height="827" alt="screenshot2" src="https://github.com/user-attachments/assets/9f45b836-aeeb-442e-88ee-3ccea4541ce7" />
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/9cd756df-cd6b-4868-abb5-067b06e756ab" width="250" alt="Status tab">
+  &nbsp;&nbsp;
+  <img src="https://github.com/user-attachments/assets/9f45b836-aeeb-442e-88ee-3ccea4541ce7" width="250" alt="Settings tab">
+</p>
 
 [![Build firmware](https://github.com/HarryF-1/anker-battery-alarm/actions/workflows/build.yml/badge.svg)](https://github.com/HarryF-1/anker-battery-alarm/actions/workflows/build.yml)
 
